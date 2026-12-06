@@ -1,0 +1,17 @@
+{
+  "name": "atk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-first CLI toolkit: reliable, bounded tools for tasks agents fail at",
+  "bin": {
+    "atk": "src/cli.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "license": "MIT"
+}

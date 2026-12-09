@@ -28,3 +28,11 @@ test('--help prints tool metadata instead of running; unknown tool is not_found;
   assert.equal((await run('node', [cli, 'init', '--skill', dir])).code, 0);
   assert.match(readFileSync(path.join(dir, 'SKILL.md'), 'utf8'), /^---\nname: atk\ndescription: .+\n---\n/);
 });
+
+test('CLI does not read stdin as text when --path is given (non-TTY agent shells)', async () => {
+  const cli = path.resolve(import.meta.dirname, '../src/cli.mjs');
+  const f = path.join(mkdtempSync(path.join(tmpdir(), 'atk-stdin-')), 'a.log');
+  writeFileSync(f, 'a\nb\nb\nb\n');
+  const r = JSON.parse((await run('node', [cli, 'exact', 'logsum', '--path', f], { input: '' })).stdout);
+  assert.equal(r.ok, true, JSON.stringify(r));
+});

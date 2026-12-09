@@ -11,7 +11,7 @@ import { redactSpans, mask } from '../src/lib/scrub-common.mjs';
 const SECRET = 'AKIAIOSFODNN7EXAMPLE';
 const TEXT = `line one\nkey = "${SECRET}"\nend\n`;
 const col = TEXT.split('\n')[1].indexOf(SECRET) + 1;
-const canned = [{ Description: 'AWS Access Key', StartLine: 2, EndLine: 2, StartColumn: col, EndColumn: col + SECRET.length - 1,
+const canned = [{ Description: 'AWS Access Key', StartLine: 2, EndLine: 2, StartColumn: col + 1, EndColumn: col + SECRET.length, /* real gitleaks 8.30.1 reports later lines +1 */
   Match: 'REDACTED', Secret: 'REDACTED', File: 'WILLBEREPLACED', RuleID: 'aws-access-token', Entropy: 3.68, Fingerprint: 'x:aws-access-token:2' }];
 
 // Fake gitleaks: logs argv, writes the canned report to --report-path, exits with STUB_EXIT.

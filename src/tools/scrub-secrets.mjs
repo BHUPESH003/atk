@@ -36,7 +36,8 @@ export function buildArgs(version, target, reportPath) {
     : ['detect', '--no-git', ...common, `--source=${target}`];
 }
 
-// Line/column -> offset. gitleaks columns are 1-based, EndColumn inclusive (unverified against a real binary).
+// Line/column -> offset (see note below on real gitleaks behaviour).
+// (8.30.1, checked in Docker) reports both columns +1 (it counts the preceding newline). Corrected below.
 function lineStarts(text) {
   const st = [0];
   for (let i = 0; i < text.length; i++) if (text[i] === '\n') st.push(i + 1);
@@ -45,7 +46,8 @@ function lineStarts(text) {
 function spanOf(f, text, starts, widen) {
   const s = starts[Math.max(0, (f.StartLine ?? 1) - 1)] ?? 0;
   const e = starts[Math.max(0, (f.EndLine ?? f.StartLine ?? 1) - 1)] ?? s;
-  let start = s + Math.max(0, (f.StartColumn ?? 1) - 1), end = e + (f.EndColumn ?? 0);
+  const sc = (f.StartColumn ?? 1) - ((f.StartLine ?? 1) > 1 ? 1 : 0), ec = (f.EndColumn ?? 0) - ((f.EndLine ?? f.StartLine ?? 1) > 1 ? 1 : 0);
+  let start = s + Math.max(0, sc - 1), end = e + ec;
   if (widen) { start = Math.max(0, start - 1); end += 1; } // redact errs on the side of over-redacting
   return { start: Math.min(start, text.length), end: Math.min(Math.max(end, start), text.length) };
 }
@@ -139,7 +141,7 @@ export async function run({ path: p, text, mode = 'scan', max_findings = 100, ma
       else {
         const rep = JSON.parse(raw);
         const starts = lineStarts(src);
-        const spans = rep.map((f) => spanOf(f, src, starts, true));
+        const spans = rep.map((f) => spanOf(f, src, starts, false));
         const red = redactSpans(src, rep.map((f, i) => ({ ...spans[i], rule: f.RuleID })), (s) => `[REDACTED:${s.rule}]`);
         const c = cap(red, maxC);
         data.redacted_text = c.text;

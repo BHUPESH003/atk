@@ -3,12 +3,19 @@
 // (MCP server + skill). Both arms run in the same Docker image (same system tools, e.g. tesseract, qpdf), clean HOME,
 // fresh fixture dir. Scoring is deterministic (bench/tasks.mjs). This spends your Claude quota: nothing runs unless you call it.
 //   node bench/run.mjs --arms baseline,atk --tasks pdf-needle,csv-sum --model sonnet --image agent-toolkit-loop:latest
+//   add --set real for the real-world public files (run bench/fetch-data.sh first)
 //   node bench/run.mjs --dry     (set up fixtures and print the commands only; no model calls)
 import { mkdirSync, writeFileSync, copyFileSync, appendFileSync, rmSync, readFileSync } from 'node:fs';
 import { spawn, execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { tasks } from './tasks.mjs';
+const arg = (k, d) => {
+  const i = process.argv.indexOf(`--${k}`);
+  if (i < 0) return d;
+  const v = process.argv[i + 1];
+  return !v || v.startsWith('--') ? true : v;
+};
+const { tasks } = await import(arg('set', 'synthetic') === 'real' ? './real-tasks.mjs' : './tasks.mjs');
 import { call } from '../src/registry.mjs';
 import { which } from '../src/lib/run.mjs';
 
@@ -34,12 +41,6 @@ const redactDeep = async (t) => {
   return r;
 };
 
-const arg = (k, d) => {
-  const i = process.argv.indexOf(`--${k}`);
-  if (i < 0) return d;
-  const v = process.argv[i + 1];
-  return !v || v.startsWith('--') ? true : v;
-};
 const arms = String(arg('arms', 'baseline,atk')).split(',');
 const want = arg('tasks', 'all');
 const model = arg('model', 'sonnet');

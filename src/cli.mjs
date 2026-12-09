@@ -82,7 +82,8 @@ if (!a || a === '--help' || a === 'help') {
     else input[k] = v;
   }
   const t = (await tools()).find((t) => t.id === id);
-  if (t?.input?.text && input.text === undefined && !process.stdin.isTTY) {
+  // Read stdin only when no file-ish input was given: agent shells are non-TTY, and `--path x` must not also read (empty) stdin as text.
+  if (t?.input?.text && input.text === undefined && input.path === undefined && !process.stdin.isTTY) {
     input.text = await new Promise((r) => { let s = ''; process.stdin.on('data', (d) => (s += d)).on('end', () => r(s)); });
   }
   const res = await call(id, input);

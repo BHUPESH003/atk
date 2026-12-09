@@ -8,12 +8,12 @@ import { statSync } from 'node:fs';
 import { tasks as synthetic } from './tasks.mjs';
 
 const DATA = path.resolve(import.meta.dirname, 'data');
-const stage = (d, rel, as) => {
+export const stage = (d, rel, as) => {
   const src = path.join(DATA, rel);
   if (!existsSync(src)) throw new Error(`missing ${src}; run bench/fetch-data.sh`);
   try { linkSync(src, path.join(d, as)); } catch { copyFileSync(src, path.join(d, as)); }
 };
-const num = (s) => s.replace(/[,\s$]/g, '');
+export const num = (s) => s.replace(/[,\s$]/g, '');
 
 const real = [
   {

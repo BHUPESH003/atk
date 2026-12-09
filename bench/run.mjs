@@ -15,7 +15,7 @@ const arg = (k, d) => {
   const v = process.argv[i + 1];
   return !v || v.startsWith('--') ? true : v;
 };
-const { tasks } = await import(arg('set', 'synthetic') === 'real' ? './real-tasks.mjs' : './tasks.mjs');
+const { tasks } = await import({ real: './real-tasks.mjs', hard: './hard-tasks.mjs' }[arg('set', '')] ?? './tasks.mjs');
 import { call } from '../src/registry.mjs';
 import { which } from '../src/lib/run.mjs';
 
@@ -47,6 +47,7 @@ const model = arg('model', 'sonnet');
 const image = arg('image', 'agent-toolkit-loop:latest');
 const timeoutS = Number(arg('timeout', 600));
 const maxTurns = String(arg('max-turns', 30));
+const runs = Number(arg('runs', 1));
 const dry = process.argv.includes('--dry');
 const root = path.resolve(import.meta.dirname, '..');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -65,8 +66,8 @@ const homeFor = (arm) => {
   return h;
 };
 
-function runOne(arm, task, home) {
-  const dir = path.join(base, arm, task.id);
+function runOne(arm, task, home, rep) {
+  const dir = path.join(base, arm, runs > 1 ? `${task.id}-r${rep}` : task.id);
   mkdirSync(dir, { recursive: true });
   task.setup(dir);
   const mcp = arm === 'atk' ? { mcpServers: { atk: { command: 'node', args: ['/atk/src/cli.mjs', 'mcp'] } } } : { mcpServers: {} };
@@ -95,7 +96,7 @@ function runOne(arm, task, home) {
       chk.why = redact(chk.why);
       const u = result.usage ?? {};
       resolve({
-        arm, task: task.id, pass: chk.pass, why: chk.why, turns: result.num_turns, cost_usd: result.total_cost_usd, seconds: Math.round((result.duration_ms ?? 0) / 1000),
+        arm, task: task.id, rep, pass: chk.pass, why: chk.why, turns: result.num_turns, cost_usd: result.total_cost_usd, seconds: Math.round((result.duration_ms ?? 0) / 1000),
         out_tokens: u.output_tokens, in_tokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), tools,
         error: result.is_error || !result.type ? (answer.slice(0, 200) || 'no result event') : undefined,
         stderr: undefined,
@@ -110,18 +111,25 @@ const homes = Object.fromEntries(arms.map((a) => [a, homeFor(a)]));
 const list = tasks.filter((t) => want === 'all' || String(want).split(',').includes(t.id));
 const rows = [];
 for (const t of list) {
-  for (const a of arms) {
-    const r = await runOne(a, t, homes[a]);
+  for (let rep = 1; rep <= runs; rep++) for (const a of arms) {
+    const r = await runOne(a, t, homes[a], rep);
     if (!r) continue;
     rows.push(r);
     appendFileSync(path.join(base, 'results.jsonl'), JSON.stringify(r) + '\n');
-    console.log(`${a.padEnd(8)} ${t.id.padEnd(11)} ${r.pass ? 'PASS' : 'FAIL'}  turns=${r.turns} cost=$${(r.cost_usd ?? 0).toFixed(3)} ${r.seconds}s tools=${JSON.stringify(r.tools)} ${r.pass ? '' : '(' + r.why + ')'}${r.error ? ' ERROR: ' + r.error : ''}`);
+    console.log(`${a.padEnd(8)} ${t.id.padEnd(12)} r${rep} ${r.pass ? 'PASS' : 'FAIL'}  turns=${r.turns} cost=$${(r.cost_usd ?? 0).toFixed(3)} ${r.seconds}s tools=${JSON.stringify(r.tools)} ${r.pass ? '' : '(' + r.why + ')'}${r.error ? ' ERROR: ' + r.error : ''}`);
   }
 }
 for (const a of arms) rmSync(homes[a], { recursive: true, force: true }); // never leave credential copies behind
 if (rows.length) {
   const md = ['| task | arm | pass | turns | cost $ | in tok | out tok | s |', '|---|---|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.task} | ${r.arm} | ${r.pass ? 'yes' : 'NO'} | ${r.turns} | ${(r.cost_usd ?? 0).toFixed(3)} | ${r.in_tokens} | ${r.out_tokens} | ${r.seconds} |`)].join('\n');
-  writeFileSync(path.join(base, 'summary.md'), md + '\n');
-  console.log(`\n${md}\n\nsaved: bench/work/${stamp}/summary.md`);
+  const med = (xs) => { const v = xs.filter((x) => x != null).sort((p, q) => p - q); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+  const agg = ['', '| task | arm | pass | median turns | median cost $ | median in tok | median s |', '|---|---|---|---|---|---|---|'];
+  for (const t of list) for (const a of arms) {
+    const rs = rows.filter((r) => r.task === t.id && r.arm === a);
+    if (rs.length) agg.push(`| ${t.id} | ${a} | ${rs.filter((r) => r.pass).length}/${rs.length} | ${med(rs.map((r) => r.turns))} | ${med(rs.map((r) => r.cost_usd)).toFixed(3)} | ${med(rs.map((r) => r.in_tokens))} | ${med(rs.map((r) => r.seconds))} |`);
+  }
+  for (const a of arms) { const rs = rows.filter((r) => r.arm === a); agg.push(`| **all** | ${a} | ${rs.filter((r) => r.pass).length}/${rs.length} | | ${rs.reduce((x, r) => x + (r.cost_usd ?? 0), 0).toFixed(3)} total | | |`); }
+  writeFileSync(path.join(base, 'summary.md'), md + '\n' + agg.join('\n') + '\n');
+  console.log(`\n${agg.join('\n')}\n\nsaved: bench/work/${stamp}/summary.md`);
 }

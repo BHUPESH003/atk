@@ -4,7 +4,7 @@
 // fresh fixture dir. Scoring is deterministic (bench/tasks.mjs). This spends your Claude quota: nothing runs unless you call it.
 //   node bench/run.mjs --arms baseline,atk --tasks pdf-needle,csv-sum --model sonnet --image agent-toolkit-loop:latest
 //   node bench/run.mjs --dry     (set up fixtures and print the commands only; no model calls)
-import { mkdirSync, writeFileSync, copyFileSync, appendFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, copyFileSync, appendFileSync, rmSync, readFileSync } from 'node:fs';
 import { spawn, execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,7 +33,9 @@ const homeFor = (arm) => {
   const h = path.join(base, `home-${arm}`);
   mkdirSync(path.join(h, '.claude'), { recursive: true });
   if (!dry) copyFileSync(path.join(os.homedir(), '.claude', '.credentials.json'), path.join(h, '.claude', '.credentials.json'));
-  writeFileSync(path.join(h, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true }));
+  const me = dry ? {} : JSON.parse(readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8'));
+  // Login identity only (the org policy check needs the account); no projects, MCP servers or settings.
+  writeFileSync(path.join(h, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, userID: me.userID, oauthAccount: me.oauthAccount }));
   if (arm === 'atk') execFileSync('node', [path.join(root, 'src/cli.mjs'), 'init', '--skill', path.join(h, '.claude', 'skills', 'atk')]);
   return h;
 };

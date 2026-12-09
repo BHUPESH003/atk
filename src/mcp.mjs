@@ -4,6 +4,7 @@
 // Lives outside src/tools/ on purpose: it is an adapter, not a tool, and must not appear in `atk list`.
 import { createInterface } from 'node:readline';
 import { tools, search, call } from './registry.mjs';
+import { GUIDANCE } from './lib/guidance.mjs';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 // Claude Code caps MCP results at 25K tokens, claude.ai at ~150K chars (docs/research/mcp_design_patterns.md).
@@ -87,7 +88,7 @@ export async function handle(msg, { domains = [] } = {}) {
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'atk', version: '0.0.0' },
-        instructions: 'atk: bounded, checked tools for tasks agents fail at. atk_domains lists domains, atk_search finds a tool, atk_run runs it.',
+        instructions: GUIDANCE,
       });
     }
     case 'ping':

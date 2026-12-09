@@ -1,6 +1,6 @@
 {
   "name": "@10kdevs/atk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "AI-first CLI and MCP toolkit: reliable, bounded, structured tools for tasks AI agents fail at (PDF/OCR, spreadsheets, secrets, archives, media, time)",
   "bin": {

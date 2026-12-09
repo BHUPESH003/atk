@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// atk list [--json] | atk search <query> | atk mcp [--domains a,b] | atk <domain> <tool> [--key value ...] | atk <domain> <tool> --json '{"k":"v"}'
+// atk init [--write FILE] | atk doctor | atk list [--json] | atk search <query> | atk mcp [--domains a,b] | atk <domain> <tool> [--key value ...] | atk <domain> <tool> --json '{"k":"v"}'
 // Text may also be piped on stdin when the tool declares a `text` input. Output is always JSON on stdout.
 import { tools, search, call } from './registry.mjs';
 
@@ -26,6 +26,25 @@ if (!a || a === '--help' || a === 'help') {
     out.push({ tool: t.id, ready: needs.every((n) => n.found || n.optional), needs });
   }
   print(out);
+} else if (a === 'init') {
+  // atk init            -> print the guidance block and the MCP registration commands
+  // atk init --write F  -> append the guidance block to F (CLAUDE.md, AGENTS.md ...), idempotent
+  const { GUIDANCE } = await import('./lib/guidance.mjs');
+  const { readFileSync, writeFileSync, existsSync } = await import('node:fs');
+  const block = `<!-- atk:start -->\n## atk tools\n${GUIDANCE}\n<!-- atk:end -->\n`;
+  const i = process.argv.indexOf('--write');
+  if (i < 0) {
+    print({ guidance: GUIDANCE, register: { 'claude-code': 'claude mcp add --scope user atk -- npx -y @10kdevs/atk mcp', codex: 'codex mcp add atk -- npx -y @10kdevs/atk mcp', 'json-config (Cursor, Claude Desktop, others)': { mcpServers: { atk: { command: 'npx', args: ['-y', '@10kdevs/atk', 'mcp'] } } } }, instruction_file: 'atk init --write CLAUDE.md   (or AGENTS.md)' });
+  } else {
+    const f = process.argv[i + 1];
+    if (!f) { print({ ok: false, error: { code: 'bad_input', message: '--write needs a file name' } }); process.exitCode = 1; }
+    else {
+      const cur = existsSync(f) ? readFileSync(f, 'utf8') : '';
+      const next = cur.includes('<!-- atk:start -->') ? cur.replace(/<!-- atk:start -->[\s\S]*?<!-- atk:end -->\n?/, block) : cur + (cur && !cur.endsWith('\n') ? '\n' : '') + (cur ? '\n' : '') + block;
+      writeFileSync(f, next);
+      print({ ok: true, wrote: f, updated_existing_block: cur.includes('<!-- atk:start -->') });
+    }
+  }
 } else if (a === 'mcp') {
   const args = [b, ...rest];
   const flag = args[args.indexOf('--domains') + 1] ?? '';

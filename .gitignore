@@ -2,3 +2,4 @@ loop/state/
 node_modules/
 .env
 *.tmp
+bench/work/

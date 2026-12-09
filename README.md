@@ -24,6 +24,7 @@ Or by hand:
 claude mcp add --scope user atk -- npx -y @10kdevs/atk mcp      # Claude Code
 codex mcp add atk -- npx -y @10kdevs/atk mcp                    # Codex
 npx -y @10kdevs/atk init --write CLAUDE.md                      # routing rules in the model's context (or AGENTS.md)
+npx -y @10kdevs/atk init --skill                                # Claude Code skill in ~/.claude/skills/atk (loads when a task matches)
 ```
 
 Cursor, Claude Desktop and others (JSON config):
@@ -58,7 +59,8 @@ Backends are separate programs (qpdf, tesseract, poppler, ffmpeg, gitleaks, duck
 atk list                          # all tools with inputs
 atk search "pdf text"             # find a tool
 atk <domain> <tool> --key value   # run (or: --json '{"key":"value"}'; text tools also read stdin)
-atk init [--write FILE]           # guidance + MCP registration commands
+atk init [--write FILE | --skill [DIR]]   # guidance + MCP registration; write CLAUDE.md block or install a skill
+atk <domain> <tool> --help        # inputs and backends of one tool; `atk <domain> --help` lists a domain
 atk doctor                        # backend check
 atk mcp [--domains a,b]           # stdio MCP server
 ```

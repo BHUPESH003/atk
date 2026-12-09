@@ -33,7 +33,17 @@ if (!a || a === '--help' || a === 'help') {
   const { readFileSync, writeFileSync, existsSync } = await import('node:fs');
   const block = `<!-- atk:start -->\n## atk tools\n${GUIDANCE}\n<!-- atk:end -->\n`;
   const i = process.argv.indexOf('--write');
-  if (i < 0) {
+  if (process.argv.includes('--skill')) {
+    // atk init --skill [DIR]  -> install a Claude Code skill (default ~/.claude/skills/atk); generated from the same guidance
+    const { mkdirSync } = await import('node:fs');
+    const os = await import('node:os'), pth = await import('node:path');
+    const j = process.argv.indexOf('--skill');
+    const dir = process.argv[j + 1] && !process.argv[j + 1].startsWith('--') ? process.argv[j + 1] : pth.join(os.homedir(), '.claude', 'skills', 'atk');
+    mkdirSync(dir, { recursive: true });
+    const md = `---\nname: atk\ndescription: Use for PDFs (probe/text/grep/tables/OCR), large CSV/TSV/Parquet/Excel files, scrubbing secrets or personal data from logs and files, huge command or test output, untrusted archives, oversized images, video/audio clips, timezone/DST conversions and exact text counts. Runs bounded, verified atk tools instead of ad-hoc scripts.\n---\n\n${GUIDANCE}\n\nIf the atk MCP tools are not available, use the CLI: "npx -y @10kdevs/atk <domain> <tool> --help" shows a tool's inputs; "atk doctor" lists missing backends.\n`;
+    writeFileSync(pth.join(dir, 'SKILL.md'), md);
+    print({ ok: true, wrote: pth.join(dir, 'SKILL.md') });
+  } else if (i < 0) {
     print({ guidance: GUIDANCE, register: { 'claude-code': 'claude mcp add --scope user atk -- npx -y @10kdevs/atk mcp', codex: 'codex mcp add atk -- npx -y @10kdevs/atk mcp', 'json-config (Cursor, Claude Desktop, others)': { mcpServers: { atk: { command: 'npx', args: ['-y', '@10kdevs/atk', 'mcp'] } } } }, instruction_file: 'atk init --write CLAUDE.md   (or AGENTS.md)' });
   } else {
     const f = process.argv[i + 1];
@@ -52,6 +62,16 @@ if (!a || a === '--help' || a === 'help') {
 } else if (a === 'search') {
   print((await search([b, ...rest].join(' '))).map(brief));
 } else {
+  const all = await tools();
+  const wantsHelp = rest.includes('--help') || rest.includes('-h') || b === '--help' || b === 'help';
+  if (!b || b.startsWith('-') || wantsHelp) {
+    const inDomain = all.filter((t) => t.id.startsWith(`${a}.`));
+    const t = all.find((t) => t.id === `${a}.${b}`);
+    if (t) print({ id: t.id, summary: t.summary, input: t.input, needs: t.needs ?? [], usage: `atk ${a} ${b} ${Object.keys(t.input ?? {}).slice(0, 2).map((k) => `--${k} <${k}>`).join(' ')}`.trim(), note: 'Run with --json \'{"key":"value"}\' for several inputs. Output is JSON: {ok,data,warnings,truncated}.' });
+    else if (inDomain.length) print({ domain: a, tools: inDomain.map(brief) });
+    else { print({ ok: false, error: { code: 'not_found', message: `no tool or domain "${a}"; try: atk list` } }); process.exitCode = 1; }
+    process.exit();
+  }
   const id = `${a}.${b}`;
   const input = {};
   for (let i = 0; i < rest.length; i++) {

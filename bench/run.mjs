@@ -9,6 +9,30 @@ import { spawn, execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { tasks } from './tasks.mjs';
+import { call } from '../src/registry.mjs';
+import { which } from '../src/lib/run.mjs';
+
+// API key: from the environment or bench/.env (gitignored), never from argv. It reaches the container as `-e ANTHROPIC_API_KEY`
+// (inherited, so it is not on any command line). Everything we save or print goes through redact().
+try {
+  for (const l of readFileSync(path.join(import.meta.dirname, '.env'), 'utf8').split('\n')) {
+    const m = l.match(/^\s*ANTHROPIC_API_KEY\s*=\s*(.+?)\s*$/);
+    if (m && !process.env.ANTHROPIC_API_KEY) process.env.ANTHROPIC_API_KEY = m[1].replace(/^["']|["']$/g, '');
+  }
+} catch { /* no .env */ }
+const KEY = process.env.ANTHROPIC_API_KEY || '';
+// 1) exact-value replace (the only guarantee for a key we know), 2) key-shaped pattern, 3) atk scrub.secrets when gitleaks exists.
+const redact = (v) => {
+  let t = typeof v === 'string' ? v : JSON.stringify(v ?? '');
+  if (KEY) t = t.split(KEY).join('[REDACTED]');
+  t = t.replace(/sk-ant-[A-Za-z0-9_-]{16,}/g, '[REDACTED]');
+  return t;
+};
+const redactDeep = async (t) => {
+  let r = redact(t);
+  if (which('gitleaks')) { const x = await call('scrub.secrets', { text: r, mode: 'redact' }); if (x.ok && typeof x.data?.text === 'string') r = x.data.text; }
+  return r;
+};
 
 const arg = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -32,8 +56,8 @@ const uid = process.getuid?.() ?? 1000;
 const homeFor = (arm) => {
   const h = path.join(base, `home-${arm}`);
   mkdirSync(path.join(h, '.claude'), { recursive: true });
-  if (!dry) copyFileSync(path.join(os.homedir(), '.claude', '.credentials.json'), path.join(h, '.claude', '.credentials.json'));
-  const me = dry ? {} : JSON.parse(readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8'));
+  if (!dry && !KEY) copyFileSync(path.join(os.homedir(), '.claude', '.credentials.json'), path.join(h, '.claude', '.credentials.json'));
+  const me = dry || KEY ? {} : JSON.parse(readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8'));
   // Login identity only (the org policy check needs the account); no projects, MCP servers or settings.
   writeFileSync(path.join(h, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, userID: me.userID, oauthAccount: me.oauthAccount }));
   if (arm === 'atk') execFileSync('node', [path.join(root, 'src/cli.mjs'), 'init', '--skill', path.join(h, '.claude', 'skills', 'atk')]);
@@ -45,7 +69,7 @@ function runOne(arm, task, home) {
   mkdirSync(dir, { recursive: true });
   task.setup(dir);
   const mcp = arm === 'atk' ? { mcpServers: { atk: { command: 'node', args: ['/atk/src/cli.mjs', 'mcp'] } } } : { mcpServers: {} };
-  const cmd = ['run', '--rm', '-u', `${uid}:${uid}`, '-v', `${home}:/home/node`, '-v', `${dir}:/w`, '-v', `${root}:/atk:ro`, '-w', '/w', '-e', 'HOME=/home/node',
+  const cmd = ['run', '--rm', '-u', `${uid}:${uid}`, '-v', `${home}:/home/node`, '-v', `${dir}:/w`, '-v', `${root}:/atk:ro`, '-w', '/w', '-e', 'HOME=/home/node', ...(KEY ? ['-e', 'ANTHROPIC_API_KEY'] : []),
     image, 'claude', '-p', task.prompt, '--output-format', 'stream-json', '--verbose', '--model', model, '--max-turns', maxTurns,
     '--permission-mode', 'bypassPermissions', '--strict-mcp-config', '--mcp-config', JSON.stringify(mcp)];
   if (dry) { console.log(`[dry] ${arm}/${task.id}: fixtures ready in ${dir}`); return Promise.resolve(null); }
@@ -54,7 +78,7 @@ function runOne(arm, task, home) {
     let out = '';
     const t = setTimeout(() => c.kill('SIGKILL'), timeoutS * 1000);
     c.stdout.on('data', (d) => (out += d));
-    c.on('close', () => {
+    c.on('close', async () => {
       clearTimeout(t);
       let result = {};
       const tools = {};
@@ -65,19 +89,22 @@ function runOne(arm, task, home) {
           if (e.type === 'assistant') for (const b of e.message?.content ?? []) if (b.type === 'tool_use') tools[b.name] = (tools[b.name] ?? 0) + 1;
         } catch { /* not a JSON line */ }
       }
-      const answer = result.result ?? '';
+      const answer = await redactDeep(result.result ?? '');
       const chk = task.check(dir, answer);
+      chk.why = redact(chk.why);
       const u = result.usage ?? {};
       resolve({
         arm, task: task.id, pass: chk.pass, why: chk.why, turns: result.num_turns, cost_usd: result.total_cost_usd, seconds: Math.round((result.duration_ms ?? 0) / 1000),
         out_tokens: u.output_tokens, in_tokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), tools,
         error: result.is_error || !result.type ? (answer.slice(0, 200) || 'no result event') : undefined,
+        stderr: undefined,
       });
     });
   });
 }
 
 mkdirSync(base, { recursive: true });
+if (!dry && !KEY) console.log('no ANTHROPIC_API_KEY set: using your Claude login (will fail if your org blocks headless subscription use)');
 const homes = Object.fromEntries(arms.map((a) => [a, homeFor(a)]));
 const list = tasks.filter((t) => want === 'all' || String(want).split(',').includes(t.id));
 const rows = [];

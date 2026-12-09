@@ -1,9 +1,8 @@
 {
-  "name": "atk",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@bhupesh003/atk",
+  "version": "0.1.0",
   "type": "module",
-  "description": "AI-first CLI toolkit: reliable, bounded tools for tasks agents fail at",
+  "description": "AI-first CLI and MCP toolkit: reliable, bounded, structured tools for tasks AI agents fail at (PDF/OCR, spreadsheets, secrets, archives, media, time)",
   "bin": {
     "atk": "src/cli.mjs"
   },
@@ -13,5 +12,33 @@
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""
   },
-  "license": "MIT"
+  "license": "MIT",
+  "files": [
+    "src",
+    "docs/tools",
+    "docs/TOOL_SPEC.md",
+    "LICENSE",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BHUPESH003/atk.git"
+  },
+  "homepage": "https://github.com/BHUPESH003/atk#readme",
+  "bugs": {
+    "url": "https://github.com/BHUPESH003/atk/issues"
+  },
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "cli",
+    "llm",
+    "pdf",
+    "ocr",
+    "claude",
+    "tools"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
